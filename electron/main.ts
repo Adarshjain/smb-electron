@@ -2,7 +2,6 @@ import dotenv from 'dotenv';
 import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron';
 import path from 'path';
 import { closeDatabase, initDatabase } from './db/database';
-import type { BackupEndResponse } from './db/SyncManager';
 import { SyncManager } from './db/SyncManager';
 import {
   create,
@@ -40,6 +39,12 @@ import type {
 } from '../shared-types';
 import { verifyBackup } from './db/verifyBackup';
 import { restoreFromSupabase } from './db/restore';
+import {
+  missingSupabaseSettings,
+  readLastBackupTime,
+  staleBackupMessage,
+  writeLastBackupTime,
+} from './db/backupStatus';
 import fs from 'fs';
 
 // Load environment variables from the correct location
@@ -71,6 +76,15 @@ type IpcMainInvokeEvent = Electron.IpcMainInvokeEvent;
 
 let win: BrowserWindow | null = null;
 let syncManager: SyncManager | null;
+// Set while the backup is starting or has started; cleared when starting
+// fails so it can be tried again.
+let syncStartup: Promise<SyncManager> | null = null;
+let syncStartupError: string | null = null;
+let savedBackupTime: number | null = null;
+const launchedAt = Date.now();
+
+const backupStateFile = () =>
+  path.join(app.getPath('userData'), 'backup-state.json');
 
 // Env values are strings, so a plain truthiness check treated
 // SYNC_TO_SUPABASE=false as enabled.
@@ -142,37 +156,107 @@ const createWindow = () => {
   });
 };
 
-const initSupabase = async () => {
+// Everything the backup banner should show: why the backup could not start,
+// which tables failed last time, and whether a backup is overdue.
+const backupProblems = (): string[] => {
+  if (!isSyncEnabled()) return [];
+  if (!syncManager) return syncStartupError ? [syncStartupError] : [];
+  const stale = staleBackupMessage({
+    now: Date.now(),
+    launchedAt,
+    lastSuccess: syncManager.getSyncInfo().lastSyncTime,
+  });
+  return stale ? [...syncManager.errors, stale] : syncManager.errors;
+};
+
+const sendBackupEnded = () => {
+  const event: SyncStatusEvent = {
+    state: 'ended',
+    lastSync: Date.now(),
+    errors: backupProblems(),
+  };
+  win?.webContents.send('sync-status', event);
+};
+
+const initSupabase = async (): Promise<SyncManager> => {
+  const missing = missingSupabaseSettings(process.env);
+  if (missing.length) {
+    throw new Error(
+      `${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} missing from the app's .env file`
+    );
+  }
   const { createClient } = await import('@supabase/supabase-js');
   const supabase = createClient(
     process.env.SUPABASE_URL ?? '',
     process.env.SUPABASE_KEY ?? ''
   );
   const intervalMs = 30 * 60 * 1000; // 30 minutes
-  syncManager = SyncManager.getInstance({
+  const lastSyncTime = readLastBackupTime(backupStateFile());
+  savedBackupTime = lastSyncTime?.getTime() ?? null;
+  const manager = SyncManager.getInstance({
     supabase,
     tables,
     interval: intervalMs,
+    lastSyncTime,
     onBackupStart: () => {
       const event: SyncStatusEvent = { state: 'started' };
       win?.webContents.send('sync-status', event);
     },
-    onBackupEnd: (summary: BackupEndResponse) => {
-      const event: SyncStatusEvent = {
-        state: 'ended',
-        lastSync: Date.now(),
-        errors: summary.status ? [] : summary.error,
-      };
-      win?.webContents.send('sync-status', event);
+    onBackupEnd: () => {
+      // Only a full backup moves lastSyncTime, so a single-table backup
+      // doesn't count as one.
+      const last = manager.getSyncInfo().lastSyncTime;
+      if (last && last.getTime() !== savedBackupTime) {
+        savedBackupTime = last.getTime();
+        try {
+          writeLastBackupTime(backupStateFile(), last);
+        } catch (error) {
+          console.error('Could not save the time of the last backup:', error);
+        }
+      }
+      sendBackupEnded();
     },
   });
-  syncManager.nextSyncTime = new Date(Date.now() + intervalMs);
+  syncManager = manager;
+  manager.nextSyncTime = new Date(Date.now() + intervalMs);
   // Right away rather than at the first backup, so entries made in the first
   // 30 seconds can't reuse a sort_order either.
-  syncManager.refreshSortOrderFloor().catch((error: unknown) => {
+  manager.refreshSortOrderFloor().catch((error: unknown) => {
     console.error('Could not read the highest sort_order on Supabase:', error);
   });
-  setTimeout(() => void syncManager?.start(), 30000);
+  setTimeout(() => void manager.start(), 30000);
+  return manager;
+};
+
+// Starts the backup once. A failure to start used to reach only the console,
+// so the app looked backed up when it was not; now it goes on the banner, and
+// Back Up tries to start it again.
+const startSync = (): Promise<SyncManager> => {
+  syncStartup ??= initSupabase().then(
+    (manager) => {
+      syncStartupError = null;
+      return manager;
+    },
+    (error: unknown) => {
+      syncStartup = null;
+      syncStartupError = `Backup could not start: ${
+        error instanceof Error ? error.message : String(error)
+      }`;
+      console.error('Failed to initialise Supabase sync:', error);
+      sendBackupEnded();
+      throw new Error(syncStartupError);
+    }
+  );
+  return syncStartup;
+};
+
+const readySyncManager = (): Promise<SyncManager> => {
+  if (!isSyncEnabled()) {
+    throw new Error(
+      "Backup is turned off on this computer (SYNC_TO_SUPABASE is not true in the app's .env file)"
+    );
+  }
+  return startSync();
 };
 
 // Set app name before app is ready (important for macOS)
@@ -226,11 +310,8 @@ void app.whenReady().then(() => {
   // Heavier, non-essential modules are loaded once the window is up so they
   // don't delay it appearing.
   setTimeout(() => {
-    if (isSyncEnabled()) {
-      initSupabase().catch((error: unknown) => {
-        console.error('Failed to initialise Supabase sync:', error);
-      });
-    }
+    // A failure is recorded by startSync for the banner.
+    if (isSyncEnabled()) startSync().catch(() => undefined);
   }, 1500);
 });
 
@@ -284,6 +365,7 @@ ipcMain.handle(
       interval: number;
     } | null;
     isSyncEnabled: string;
+    problems: string[];
   }> => {
     try {
       const syncInfo = syncManager?.getSyncInfo() ?? null;
@@ -292,6 +374,7 @@ ipcMain.handle(
         data: {
           isSyncEnabled: String(isSyncEnabled()),
           syncInfo: syncInfo,
+          problems: backupProblems(),
         },
       };
     } catch (error) {
@@ -307,7 +390,14 @@ ipcMain.handle(
 // Sync
 ipcMain.handle('sync-now', async (): Promise<ElectronToReactResponse<void>> => {
   try {
-    return { success: true, data: await syncManager?.pushAll() };
+    const manager = await readySyncManager();
+    // pushAll returns quietly when a backup, restore or check holds the
+    // lock, which would be reported here as a finished backup.
+    if (manager.isRunning) {
+      throw new Error('A backup is running. Try again once it finishes.');
+    }
+    await manager.pushAll();
+    return { success: true };
   } catch (error: unknown) {
     return {
       success: false,
@@ -324,8 +414,9 @@ ipcMain.handle(
     tableName: TableName
   ): Promise<ElectronToReactResponse<void>> => {
     try {
-      console.log({ tableName });
-      return { success: true, data: await syncManager?.pushTable(tableName) };
+      const manager = await readySyncManager();
+      await manager.pushTable(tableName);
+      return { success: true };
     } catch (error: unknown) {
       return {
         success: false,

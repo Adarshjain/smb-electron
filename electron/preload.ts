@@ -145,6 +145,7 @@ contextBridge.exposeInMainWorld('api', {
           interval: number;
         } | null;
         isSyncEnabled: string;
+        problems: string[];
       }>
     > => ipcRenderer.invoke('get-sync-info'),
     onSyncStatus: (callback: (data: SyncStatusEvent) => void) => {

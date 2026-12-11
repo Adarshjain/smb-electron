@@ -185,6 +185,8 @@ declare global {
               interval: number;
             } | null;
             isSyncEnabled: string;
+            // What the backup banner should show; empty when all is well.
+            problems: string[];
           }>
         >;
         onSyncStatus: (callback: (data: SyncStatusEvent) => void) => void;

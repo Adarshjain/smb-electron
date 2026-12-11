@@ -92,6 +92,24 @@ describe('SyncManager.pushAll', () => {
     expect(manager.getSyncInfo().lastSyncTime).not.toBeNull();
     manager.stop();
   });
+
+  it('starts from the last backup time of an earlier launch and keeps it when a backup fails', async () => {
+    pending.releases = [{ serial: 'F', loan_no: 1 }];
+    const { client } = fakeSupabase({ releases: 'bad row' });
+    const earlier = new Date('2026-12-01T10:15:00.000Z');
+    const manager = SyncManager.getInstance({
+      supabase: client,
+      tables: ['releases'],
+      lastSyncTime: earlier,
+    });
+    expect(manager.errors).toEqual([]);
+
+    await expect(manager.pushAll()).rejects.toThrow('releases: bad row');
+
+    expect(manager.getSyncInfo().lastSyncTime).toEqual(earlier);
+    expect(manager.errors).toEqual(['releases: bad row']);
+    manager.stop();
+  });
 });
 
 describe('SyncManager.pushTable', () => {

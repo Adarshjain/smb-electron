@@ -84,6 +84,21 @@ export const TabManager: React.FC = () => {
       setIsSyncing(data.state === 'started');
       if (data.state === 'ended') setBackupErrors(data.errors);
     });
+    // Also asked for, not only listened for: a backup that failed to start
+    // may have said so before this screen was listening, and an overdue
+    // backup sends no event at all.
+    const refresh = async () => {
+      const response = await window.api.supabase.getSyncInfo();
+      if (response.success && response.data) {
+        setBackupErrors(response.data.problems);
+      }
+    };
+    void refresh().catch(() => undefined);
+    const timer = setInterval(
+      () => void refresh().catch(() => undefined),
+      60_000
+    );
+    return () => clearInterval(timer);
   }, []);
 
   const openTab = (title: string, component: ReactNode) => {

@@ -31,6 +31,37 @@ const options = {
   logLevel: 'info',
 };
 
+// A packaged app with backup switched on but no Supabase address or key
+// cannot back up, and found that out only on the shop's computer. Stop here
+// instead.
+const checkBackupSettings = (env) => {
+  const syncOn = ['true', '1', 'yes'].includes(
+    (env.SYNC_TO_SUPABASE ?? '').trim().toLowerCase()
+  );
+  if (!syncOn) {
+    console.warn(
+      '\nWARNING: SYNC_TO_SUPABASE is not true in .env, so this build will NOT back up to Supabase.\n'
+    );
+    return;
+  }
+  const missing = ['SUPABASE_URL', 'SUPABASE_KEY'].filter(
+    (key) => !env[key]?.trim()
+  );
+  if (missing.length) {
+    console.error(
+      `\nBuild stopped: SYNC_TO_SUPABASE is true but ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} missing from .env.\n` +
+        'The app built from this would never back up. Add the missing value(s), or set SYNC_TO_SUPABASE=false to build without backup.\n'
+    );
+    process.exit(1);
+  }
+};
+
+const readEnv = () =>
+  fs.existsSync('.env') ? dotenv.parse(fs.readFileSync('.env')) : {};
+
+// Checked first, so a stopped build leaves the last output in place.
+if (!watch) checkBackupSettings(readEnv());
+
 // Start clean so stale per-file output from older builds isn't packaged.
 fs.rmSync('dist-electron', { recursive: true, force: true });
 
@@ -59,7 +90,7 @@ const RUNTIME_ENV_KEYS = ['SYNC_TO_SUPABASE', 'SUPABASE_URL', 'SUPABASE_KEY'];
 
 const writeRuntimeEnv = () => {
   if (!fs.existsSync('.env')) return;
-  const env = dotenv.parse(fs.readFileSync('.env'));
+  const env = readEnv();
   const lines = RUNTIME_ENV_KEYS.filter((key) => key in env).map((key) =>
     env[key].includes("'") ? `${key}=${env[key]}` : `${key}='${env[key]}'`
   );

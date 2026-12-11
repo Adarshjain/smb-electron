@@ -22,6 +22,8 @@ interface SyncConfig {
   supabase: SupabaseClient;
   tables: TableName[];
   interval?: number; // milliseconds
+  // When the last full backup finished, if it was before this launch.
+  lastSyncTime?: Date | null;
   onBackupStart?: () => void;
   onBackupEnd?: (response: BackupEndResponse) => void;
 }
@@ -58,6 +60,7 @@ export class SyncManager {
     this.supabase = config.supabase;
     this.tables = config.tables;
     this.interval = config.interval ?? 5 * 60 * 1000;
+    this.lastSyncTime = config.lastSyncTime ?? null;
     this.onBackupStart = config.onBackupStart;
     this.onBackupEnd = config.onBackupEnd;
   }
@@ -85,6 +88,11 @@ export class SyncManager {
 
   get client() {
     return this.supabase;
+  }
+
+  // Failures from the last backup, one "table: message" per table.
+  get errors() {
+    return this.lastErrors;
   }
 
   getSyncInfo() {
