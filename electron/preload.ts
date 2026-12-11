@@ -107,8 +107,6 @@ contextBridge.exposeInMainWorld('api', {
       queries: { sql: string; params?: unknown[]; justRun?: boolean }[]
     ): Promise<ElectronToReactResponse<unknown[][]>> =>
       ipcRenderer.invoke('db:batch', queries),
-    initSeed: (): Promise<ElectronToReactResponse<void>> =>
-      ipcRenderer.invoke('init-seed'),
   },
   supabase: {
     sync: (): Promise<ElectronToReactResponse<void>> =>

@@ -159,7 +159,6 @@ declare global {
         batch: (
           queries: { sql: string; params?: unknown[]; justRun?: boolean }[]
         ) => Promise<ElectronToReactResponse<unknown[][]>>;
-        initSeed: () => Promise<ElectronToReactResponse<void>>;
       };
       supabase: {
         sync: () => Promise<ElectronToReactResponse<void>>;

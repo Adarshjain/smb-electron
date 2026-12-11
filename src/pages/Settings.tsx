@@ -7,7 +7,6 @@ import {
   errorToast,
   successToast,
   tables,
-  toastElectronResponse,
 } from '@/lib/myUtils.tsx';
 import { useNavigate } from 'react-router-dom';
 import GoHome from '@/components/GoHome.tsx';
@@ -129,23 +128,6 @@ export default function Settings() {
       >
         View Database
       </Button>
-      <ConfirmationDialog
-        trigger={
-          <Button
-            variant="destructive"
-            size="sm"
-            className="cursor-pointer w-min"
-          >
-            Delete and Init DB
-          </Button>
-        }
-        title={`Delete all entries and refresh?`}
-        onConfirm={async () =>
-          void toastElectronResponse(await window.api.db.initSeed())
-        }
-        confirmText="Delete"
-        isDestructive
-      />
       <RestoreFromSupabase />
     </div>
   );

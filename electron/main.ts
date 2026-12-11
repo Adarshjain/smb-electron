@@ -1,5 +1,5 @@
 import dotenv from 'dotenv';
-import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'path';
 import { closeDatabase, initDatabase } from './db/database';
 import { SyncManager } from './db/SyncManager';
@@ -325,36 +325,6 @@ app.on('before-quit', () => {
 });
 
 // IPC Handlers
-
-// Testing
-ipcMain.handle(
-  'init-seed',
-  async (): Promise<ElectronToReactResponse<void>> => {
-    try {
-      const result = await dialog.showOpenDialog({
-        properties: ['openFile'],
-        filters: [{ name: 'Access Database Files', extensions: ['mdb'] }],
-      });
-
-      if (!result.canceled) {
-        const filePath = result.filePaths[0];
-        if (!filePath.endsWith('.mdb')) {
-          throw Error('Invalid File');
-        }
-        // Loaded on demand: mdb-reader is only needed for this rare action
-        const { initAllSeedData } = await import('./seed');
-        initAllSeedData(filePath);
-      }
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
-        stack: error instanceof Error ? error.stack : undefined,
-      };
-    }
-  }
-);
 
 ipcMain.handle(
   'get-sync-info',

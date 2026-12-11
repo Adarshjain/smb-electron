@@ -45,7 +45,6 @@ declare global {
           params?: unknown[],
           justRun?: boolean
         ) => Promise<ElectronToReactResponse<T | null>>;
-        initSeed: () => Promise<ElectronToReactResponse<void>>;
       };
       supabase: {
         sync: () => Promise<ElectronToReactResponse<void>>;
