@@ -5,6 +5,7 @@ import type {
   TablesUpdate,
 } from '../../tables';
 import type {
+  DailyEntryChangesInput,
   ElectronToReactResponse,
   LoanKey,
   SaveLoanInput,
@@ -75,6 +76,22 @@ export const updateDailyEntry = async (
     sort_order,
     old_sub_code,
     pair
+  );
+  if (response.success) {
+    return null;
+  }
+  throw new Error(response.error);
+};
+
+export const saveDailyEntryChanges = async (
+  date: string,
+  company: string,
+  changes: DailyEntryChangesInput
+): Promise<null> => {
+  const response = await window.api.db.saveDailyEntryChanges(
+    date,
+    company,
+    changes
   );
   if (response.success) {
     return null;

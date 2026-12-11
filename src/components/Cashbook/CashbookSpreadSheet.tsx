@@ -18,9 +18,7 @@ import {
   BEING_REDEEMED_LOAN_INTEREST,
   calculateBalance,
   createBalanceRow,
-  createDailyEntries,
   createEmptyRow,
-  deleteDailyEntries,
   fetchDeletedRecords,
   fetchModifiedEntries,
   isFullyEmpty,
@@ -28,8 +26,8 @@ import {
   isSpecialRow,
   LOAN_AMOUNT,
   REDEMPTION_AMOUNT,
+  saveCashbookChanges,
   SORT_ORDER,
-  updateDailyEntries,
   validateRows,
 } from './utils/cashbookUtils';
 import { createAutoCompleteEditor } from './editors/AutoCompleteEditor';
@@ -310,43 +308,23 @@ export default function CashbookSpreadSheet({
     const deletedEntries = fetchDeletedRecords(entries, oldEntries);
     const modifiedRows = fetchModifiedEntries(entries, oldEntries);
 
-    let isDone = true;
-
-    if (newEntries.length) {
-      try {
-        const created = await createDailyEntries(
-          newEntries,
-          currentAccountHead,
-          date,
-          company.name
-        );
-        isDone &&= created;
-      } catch (e) {
-        errorToast(e);
-        isDone = false;
-      }
-    }
-    if (modifiedRows.length) {
-      const updated = await updateDailyEntries(
+    // Saved together or not at all. On failure the rows stay on screen as
+    // typed, so they can be corrected and saved again without duplicates.
+    try {
+      await saveCashbookChanges(
+        newEntries,
         modifiedRows,
+        deletedEntries,
         currentAccountHead,
         date,
         company.name
       );
-      isDone &&= updated;
+    } catch (e) {
+      errorToast(e);
+      return;
     }
-    if (deletedEntries.length) {
-      const deleted = await deleteDailyEntries(
-        deletedEntries,
-        company.name,
-        date
-      );
-      isDone &&= deleted;
-    }
-    if (isDone) {
-      successToast('Updated!');
-      await refreshEntries();
-    }
+    successToast('Updated!');
+    await refreshEntries();
   };
 
   return (

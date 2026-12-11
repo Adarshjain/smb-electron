@@ -8,6 +8,7 @@ import {
   createDailyEntries,
   updateDailyEntry,
   deleteDailyEntry,
+  saveDailyEntryChanges,
   deleteRecord,
   executeBatch,
   executeSql,
@@ -21,7 +22,7 @@ import {
   renameArea,
   update,
 } from './db/localDB';
-import type { DailyEntryPair } from './db/localDB';
+import type { DailyEntryChanges, DailyEntryPair } from './db/localDB';
 import type {
   LocalTables,
   TableName,
@@ -635,6 +636,29 @@ ipcMain.handle(
       return {
         success: true,
         data: updateDailyEntry(date, company, sort_order, old_sub_code, pair),
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      };
+    }
+  }
+);
+
+ipcMain.handle(
+  'db:save-daily-entry-changes',
+  (
+    _event: IpcMainInvokeEvent,
+    date: string,
+    company: string,
+    changes: DailyEntryChanges
+  ): ElectronToReactResponse<null> => {
+    try {
+      return {
+        success: true,
+        data: saveDailyEntryChanges(date, company, changes),
       };
     } catch (error) {
       return {

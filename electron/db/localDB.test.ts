@@ -50,6 +50,7 @@ import {
   fetchUnsynced,
   markAsSynced,
   releaseLoan,
+  saveDailyEntryChanges,
   setRemoteSortOrderFloor,
   updateDailyEntry,
   unreleaseLoan,
@@ -647,6 +648,84 @@ describe('updateDailyEntry', () => {
     // Old keys stay queued for deletion on Supabase; the live pair is
     // uploaded after them.
     expect(fetchUnsynced('daily_entries')).toHaveLength(6);
+  });
+});
+
+describe('saveDailyEntryChanges', () => {
+  const DATE = '2026-09-01';
+  const CO = 'SMB';
+  const live = () =>
+    allRows('deleted IS NULL AND main_code = 14').map((r) => [
+      r.sub_code,
+      r.credit,
+      r.sort_order,
+    ]);
+
+  // Two saved entries: sort_order 1 (account 46) and 2 (account 47).
+  beforeEach(() => {
+    createDailyEntries(DATE, CO, [
+      PAIR({ sub_code: 46, credit: 100 }),
+      PAIR({ sub_code: 47, credit: 200 }),
+    ]);
+  });
+
+  it('adds, edits and removes entries in one go', () => {
+    saveDailyEntryChanges(DATE, CO, {
+      creates: [PAIR({ sub_code: 48, credit: 300 })],
+      updates: [
+        {
+          sort_order: 1,
+          old_sub_code: 46,
+          pair: PAIR({ sub_code: 46, credit: 150 }),
+        },
+      ],
+      deletes: [{ sort_order: 2, main_code: 14, sub_code: 47 }],
+    });
+    expect(live()).toEqual([
+      [46, 150, 1],
+      [48, 300, 3],
+    ]);
+  });
+
+  it('saves nothing when one of the edits fails', () => {
+    // Entry 2 was removed from another tab; this one still shows it.
+    deleteDailyEntry(DATE, CO, 2, 14, 47);
+    const stale = {
+      creates: [PAIR({ sub_code: 48, credit: 300 })],
+      updates: [
+        {
+          sort_order: 2,
+          old_sub_code: 47,
+          pair: PAIR({ sub_code: 47, credit: 250 }),
+        },
+      ],
+      deletes: [{ sort_order: 1, main_code: 14, sub_code: 46 }],
+    };
+
+    expect(() => saveDailyEntryChanges(DATE, CO, stale)).toThrow(
+      'Nothing was saved. Entry 2 (14 → 47) on 2026-09-01 not found'
+    );
+    expect(live()).toEqual([[46, 100, 1]]);
+
+    // Pressing Update again must not add the new entry a second time.
+    expect(() => saveDailyEntryChanges(DATE, CO, stale)).toThrow(
+      'Nothing was saved.'
+    );
+    expect(live()).toEqual([[46, 100, 1]]);
+  });
+
+  it('saves nothing when a removal fails after the additions', () => {
+    expect(() =>
+      saveDailyEntryChanges(DATE, CO, {
+        creates: [PAIR({ sub_code: 48, credit: 300 })],
+        updates: [],
+        deletes: [{ sort_order: 9, main_code: 14, sub_code: 47 }],
+      })
+    ).toThrow('Nothing was saved.');
+    expect(live()).toEqual([
+      [46, 100, 1],
+      [47, 200, 2],
+    ]);
   });
 });
 

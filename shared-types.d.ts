@@ -26,6 +26,25 @@ export interface SaveLoanInput {
   items: Omit<Tables['bill_items'], 'serial' | 'loan_no' | 'sort_order'>[];
 }
 
+export interface DailyEntryPairInput {
+  main_code: number;
+  sub_code: number;
+  credit: number;
+  debit: number;
+  description: string | null;
+}
+
+// Everything one cashbook "Update" changed, saved together or not at all.
+export interface DailyEntryChangesInput {
+  creates: DailyEntryPairInput[];
+  updates: {
+    sort_order: number;
+    old_sub_code: number;
+    pair: DailyEntryPairInput;
+  }[];
+  deletes: { sort_order: number; main_code: number; sub_code: number }[];
+}
+
 // Sent to the renderer when a backup starts and ends. `errors` is empty when
 // every table was backed up.
 export type SyncStatusEvent =
@@ -117,6 +136,11 @@ declare global {
             debit: number;
             description: string | null;
           }
+        ) => Promise<ElectronToReactResponse<null>>;
+        saveDailyEntryChanges: (
+          date: string,
+          company: string,
+          changes: DailyEntryChangesInput
         ) => Promise<ElectronToReactResponse<null>>;
         releaseLoan: (
           release: Tables['releases']

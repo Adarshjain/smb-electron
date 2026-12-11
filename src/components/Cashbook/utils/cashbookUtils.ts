@@ -6,6 +6,7 @@ import {
   type DailyEntryPair,
   deleteDailyEntry,
   query,
+  saveDailyEntryChanges,
   updateDailyEntry,
 } from '@/hooks/dbUtil.ts';
 
@@ -133,26 +134,42 @@ export const validateRows = (rows: CashbookRow[]): boolean => {
   return true;
 };
 
-export const createDailyEntries = async (
-  entries: CashbookRow[],
+// Saves everything one "Update" changed in a single step: all of it is
+// written, or none of it and this throws. Saving new, edited and removed
+// rows separately let a failure part-way leave the new rows saved but still
+// looking unsaved, so the next Update saved them again.
+export const saveCashbookChanges = async (
+  newEntries: CashbookRow[],
+  modifiedEntries: ModifiedEntry[],
+  deletedEntries: Tables['daily_entries'][],
   currentAccountHead: Tables['account_head'],
   date: string,
   company: string
-): Promise<boolean> => {
-  try {
-    const pairs: DailyEntryPair[] = entries.map((entry) => ({
+): Promise<void> => {
+  const creates: DailyEntryPair[] = newEntries.map((entry) => ({
+    main_code: currentAccountHead.code,
+    sub_code: (entry.accountHead as Tables['account_head']).code,
+    credit: entry.credit ?? 0,
+    debit: entry.debit ?? 0,
+    description: entry.description ?? null,
+  }));
+  const updates = modifiedEntries.map(({ entry, oldSubCode }) => ({
+    sort_order: entry.sort_order,
+    old_sub_code: oldSubCode,
+    pair: {
       main_code: currentAccountHead.code,
-      sub_code: (entry.accountHead as Tables['account_head']).code,
+      sub_code: entry.accountHead.code,
       credit: entry.credit ?? 0,
       debit: entry.debit ?? 0,
-      description: entry.description ?? null,
-    }));
-    await createDailyEntriesAtomic(date, company, pairs);
-    return true;
-  } catch (e) {
-    errorToast(e);
-    return false;
-  }
+      description: entry.description ?? '',
+    },
+  }));
+  const deletes = deletedEntries.map((entry) => ({
+    sort_order: entry.sort_order,
+    main_code: entry.main_code,
+    sub_code: entry.sub_code,
+  }));
+  await saveDailyEntryChanges(date, company, { creates, updates, deletes });
 };
 
 export const deleteDailyEntries = async (
@@ -169,29 +186,6 @@ export const deleteDailyEntries = async (
         entry.main_code,
         entry.sub_code
       );
-    }
-    return true;
-  } catch (e) {
-    errorToast(e);
-    return false;
-  }
-};
-
-export const updateDailyEntries = async (
-  entries: ModifiedEntry[],
-  currentAccountHead: Tables['account_head'],
-  date: string,
-  company: string
-): Promise<boolean> => {
-  try {
-    for (const { entry, oldSubCode } of entries) {
-      await updateDailyEntry(date, company, entry.sort_order, oldSubCode, {
-        main_code: currentAccountHead.code,
-        sub_code: entry.accountHead.code,
-        credit: entry.credit ?? 0,
-        debit: entry.debit ?? 0,
-        description: entry.description ?? '',
-      });
     }
     return true;
   } catch (e) {

@@ -466,6 +466,42 @@ export function updateDailyEntry(
   return null;
 }
 
+export interface DailyEntryChanges {
+  creates: DailyEntryPair[];
+  updates: { sort_order: number; old_sub_code: number; pair: DailyEntryPair }[];
+  deletes: { sort_order: number; main_code: number; sub_code: number }[];
+}
+
+// Applies everything one cashbook "Update" changed in a single transaction.
+// The cashbook used to send new, edited and removed entries as three separate
+// steps; when a later step failed the new entries were already saved but
+// still looked unsaved on screen, and pressing Update again saved them twice.
+export function saveDailyEntryChanges(
+  date: string,
+  company: string,
+  changes: DailyEntryChanges
+): null {
+  if (!db) return null;
+
+  try {
+    db.transaction(() => {
+      createDailyEntries(date, company, changes.creates);
+      for (const { sort_order, old_sub_code, pair } of changes.updates) {
+        updateDailyEntry(date, company, sort_order, old_sub_code, pair);
+      }
+      for (const { sort_order, main_code, sub_code } of changes.deletes) {
+        deleteDailyEntry(date, company, sort_order, main_code, sub_code);
+      }
+    })();
+  } catch (error) {
+    throw new Error(
+      `Nothing was saved. ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+
+  return null;
+}
+
 // Marks all records as synced in one transaction with a single prepared
 // statement, instead of one auto-committed UPDATE per record.
 export function markAsSynced<K extends TableName>(

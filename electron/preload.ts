@@ -16,7 +16,7 @@ import {
   type SaveLoanInput,
   type SyncStatusEvent,
 } from '../shared-types';
-import { type DailyEntryPair } from './db/localDB';
+import { type DailyEntryChanges, type DailyEntryPair } from './db/localDB';
 
 contextBridge.exposeInMainWorld('api', {
   db: {
@@ -61,6 +61,12 @@ contextBridge.exposeInMainWorld('api', {
         old_sub_code,
         pair
       ),
+    saveDailyEntryChanges: (
+      date: string,
+      company: string,
+      changes: DailyEntryChanges
+    ): Promise<ElectronToReactResponse<null>> =>
+      ipcRenderer.invoke('db:save-daily-entry-changes', date, company, changes),
     releaseLoan: (
       release: Tables['releases']
     ): Promise<ElectronToReactResponse<null>> =>
