@@ -1,3 +1,9 @@
+-- The tables the backup writes to on Supabase. Run this to set up a new
+-- Supabase project.
+--
+-- Columns and primary keys must match tableSchema.ts (leaving out the
+-- local-only "synced" and "deleted" columns): the backup upserts and deletes
+-- by these keys. supabaseSql.test.ts fails when the two drift apart.
 BEGIN;
 -- ============================================
 -- Table: areas
@@ -37,8 +43,7 @@ CREATE TABLE IF NOT EXISTS public.products
     product_type TEXT NOT NULL CHECK (product_type IN ('product', 'quality', 'seal')),
 
 
-    PRIMARY KEY (name),
-    UNIQUE (name)
+    PRIMARY KEY (name, metal_type)
 );
 
 -- ============================================
@@ -118,6 +123,7 @@ CREATE TABLE IF NOT EXISTS public.bill_items
 (
     serial        TEXT             NOT NULL,
     loan_no       INTEGER          NOT NULL,
+    sort_order    DOUBLE PRECISION NOT NULL,
     product       TEXT             NOT NULL,
     quality       TEXT,
     extra         TEXT,
@@ -125,7 +131,7 @@ CREATE TABLE IF NOT EXISTS public.bill_items
     gross_weight  DOUBLE PRECISION NOT NULL,
     net_weight    DOUBLE PRECISION NOT NULL,
     ignore_weight DOUBLE PRECISION NOT NULL,
-    PRIMARY KEY (serial, loan_no)
+    PRIMARY KEY (serial, loan_no, sort_order)
 );
 
 -- ============================================
