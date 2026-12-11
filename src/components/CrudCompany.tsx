@@ -29,7 +29,7 @@ import {
   FieldSet,
 } from '@/components/ui/field';
 import { useEnterNavigation } from '@/hooks/useEnterNavigation.ts';
-import { create, query, update } from '@/hooks/dbUtil.ts';
+import { create, query, read, update } from '@/hooks/dbUtil.ts';
 import { errorToast, successToast } from '@/lib/myUtils.tsx';
 
 const CompanySchema = z.object({
@@ -65,7 +65,7 @@ export function CrudCompany({ company, label, onSave }: CrudCompanyProps) {
     []
   );
 
-  const { control, handleSubmit, reset } = useForm<CompanyForm>({
+  const { control, handleSubmit, reset, setError } = useForm<CompanyForm>({
     resolver: zodResolver(CompanySchema),
     defaultValues,
   });
@@ -85,6 +85,24 @@ export function CrudCompany({ company, label, onSave }: CrudCompanyProps) {
 
   const onSubmit = useCallback(
     async (data: CompanyForm) => {
+      // create() replaces a record that has the same key, so creating a
+      // company under a name already in use would quietly overwrite that
+      // company's date and next loan number.
+      if (isCreate) {
+        try {
+          const existing = await read('companies', { name: data.name });
+          if (existing?.length) {
+            setError('name', {
+              message: `A company named "${data.name}" already exists`,
+            });
+            return;
+          }
+        } catch (e) {
+          errorToast(e);
+          return;
+        }
+      }
+
       const toastId = toast.loading(
         isCreate ? 'Creating company...' : 'Saving changes...'
       );
@@ -120,7 +138,7 @@ export function CrudCompany({ company, label, onSave }: CrudCompanyProps) {
         setIsModalOpen(false);
       }
     },
-    [isCreate, onSave]
+    [isCreate, onSave, setError]
   );
 
   const handleFormSubmit = useCallback(() => {
