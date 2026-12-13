@@ -36,6 +36,7 @@ import { StringEditor } from './editors/StringEditor';
 import { Button } from '@/components/ui/button.tsx';
 import { useCompany } from '@/context/CompanyProvider.tsx';
 import { loadRapipay } from '@/components/Cashbook/utils/rapipayUtils.ts';
+import { loadPaynearby } from '@/components/Cashbook/utils/paynearbyUtils.ts';
 import { cn } from '@/lib/utils.ts';
 
 const EMPTY_ROW_START = -3;
@@ -373,6 +374,21 @@ export default function CashbookSpreadSheet({
             }}
           >
             Load Rapipay
+          </Button>
+        ) : null}
+        {currentAccountHead?.name === 'PAYNEARBY' &&
+        company?.name === 'Mahaveer Bankers' ? (
+          <Button
+            className="border-black"
+            variant="outline"
+            onClick={() => {
+              (async () => {
+                await loadPaynearby(company?.name ?? '', date);
+                await refreshEntries();
+              })().catch(errorToast);
+            }}
+          >
+            Load PayNearby
           </Button>
         ) : null}
         <Button
