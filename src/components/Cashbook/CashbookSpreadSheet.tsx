@@ -376,7 +376,7 @@ export default function CashbookSpreadSheet({
             Load Rapipay
           </Button>
         ) : null}
-        {currentAccountHead?.name === 'PAYNEARBY' &&
+        {currentAccountHead?.name.toUpperCase() === 'PAYNEARBY' &&
         company?.name === 'Mahaveer Bankers' ? (
           <Button
             className="border-black"

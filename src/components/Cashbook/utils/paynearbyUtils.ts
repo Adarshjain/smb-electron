@@ -15,8 +15,8 @@ interface PaynearbyData {
   tdsTotal: number;
 }
 
-// Account codes, still to be filled in. While any of them is 0, Load PayNearby
-// stops with a message and saves nothing.
+// Account codes. While any of them is 0, Load PayNearby stops with a message
+// and saves nothing.
 const PAYNEARBY_CODES = {
   main: 85,
   customer: 89,
