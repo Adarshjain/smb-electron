@@ -18,12 +18,12 @@ interface PaynearbyData {
 // Account codes, still to be filled in. While any of them is 0, Load PayNearby
 // stops with a message and saves nothing.
 const PAYNEARBY_CODES = {
-  main: 0,
-  customer: 0,
-  comission: 0,
-  bonus: 0,
-  charges: 0,
-  tds: 0,
+  main: 85,
+  customer: 89,
+  comission: 88,
+  bonus: 86,
+  charges: 87,
+  tds: 90,
 };
 const CASH_CODE = 14;
 
